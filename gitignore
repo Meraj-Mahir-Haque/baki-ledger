@@ -1,0 +1,21 @@
+# Dependencies & builds
+node_modules/
+.next/
+out/
+dist/
+build/
+
+# Environment secrets (keep .env.example committed)
+.env
+.env.*
+!.env.example
+
+# Logs, caches & OS files
+*.log
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+
+# Future backend placeholders
+.venv/
+__pycache__/
