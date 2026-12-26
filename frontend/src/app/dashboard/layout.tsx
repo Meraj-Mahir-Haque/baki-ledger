@@ -12,11 +12,11 @@ import {
 } from "lucide-react";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/pos", label: "POS Sale", icon: ShoppingCart },
-  { href: "/inventory", label: "Inventory", icon: Package },
-  { href: "/khata", label: "Baki Khata", icon: BookOpen },
-  { href: "/ai-import", label: "AI Scan", icon: Sparkles },
+  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard/pos", label: "POS Sale", icon: ShoppingCart },
+  { href: "/dashboard/inventory", label: "Inventory", icon: Package },
+  { href: "/dashboard/khata", label: "Baki Khata", icon: BookOpen },
+  { href: "/dashboard/ai-import", label: "AI Scan", icon: Sparkles },
 ];
 
 export default function DashboardLayout({
@@ -43,7 +43,9 @@ export default function DashboardLayout({
         <nav className="flex-1 space-y-1 p-3">
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const active =
-              href === "/" ? pathname === "/" : pathname.startsWith(href);
+              href === "/dashboard"
+                ? pathname === "/dashboard"
+                : pathname.startsWith(href);
             return (
               <Link
                 key={href}
@@ -82,7 +84,9 @@ export default function DashboardLayout({
       <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-200 bg-white md:hidden">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const active =
-            href === "/" ? pathname === "/" : pathname.startsWith(href);
+            href === "/dashboard"
+              ? pathname === "/dashboard"
+              : pathname.startsWith(href);
           return (
             <Link
               key={href}
