@@ -10,6 +10,7 @@ import {
   Sparkles,
   Store,
 } from "lucide-react";
+import { DemoStoreProvider } from "@/lib/demo-store";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
