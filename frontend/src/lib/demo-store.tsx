@@ -19,6 +19,14 @@ type CheckoutResult =
 
 type SimpleResult = { ok: true } | { ok: false; message: string };
 
+export interface DraftLedgerImport {
+  customer_name: string;
+  items_summary: string;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+}
+
 interface DemoStoreValue {
   products: Product[];
   customers: Customer[];
@@ -41,6 +49,11 @@ interface DemoStoreValue {
     amount: number;
     note?: string;
   }) => SimpleResult;
+  importLedgerDrafts: (drafts: DraftLedgerImport[]) => {
+    savedCount: number;
+    skippedCashCount: number;
+    newCustomers: number;
+  };
 }
 
 const DemoStoreContext = createContext<DemoStoreValue | null>(null);
@@ -72,7 +85,6 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Mimics another counter checking out while this tab holds a stale version
   function simulateConcurrentSale(productId: string) {
     adjustStock(productId, -1);
   }
@@ -245,6 +257,59 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }
 
+  function importLedgerDrafts(drafts: DraftLedgerImport[]) {
+    const stamp = Date.now();
+    const now = new Date().toISOString();
+    const nextCustomers = customers.map((c) => ({ ...c }));
+    const newEntries: LedgerEntry[] = [];
+    let savedCount = 0;
+    let skippedCashCount = 0;
+    let newCustomers = 0;
+
+    drafts.forEach((draft, idx) => {
+      const cleanName = draft.customer_name.trim();
+      const due = Math.max(0, Number(draft.due_amount) || 0);
+      if (!cleanName || due === 0) {
+        skippedCashCount += 1;
+        return;
+      }
+
+      let customer = nextCustomers.find(
+        (c) => c.name.toLowerCase() === cleanName.toLowerCase()
+      );
+      if (!customer) {
+        customer = {
+          id: `cust-${stamp}-${idx}`,
+          name: cleanName,
+          phone: "Not provided",
+          credit_limit: Math.max(5000, due),
+          current_due: 0,
+          last_payment_at: null,
+        };
+        nextCustomers.unshift(customer);
+        newCustomers += 1;
+      }
+
+      customer.current_due += due;
+      newEntries.push({
+        id: `led-ai-${stamp}-${idx}`,
+        customer_id: customer.id,
+        entry_type: "CREDIT_ADDED",
+        amount: due,
+        note: `[AI Draft Approved] ${draft.items_summary.trim()} (Total ৳${draft.total_amount}, Paid ৳${draft.paid_amount})`,
+        created_at: now,
+      });
+      savedCount += 1;
+    });
+
+    if (newEntries.length > 0) {
+      setCustomers(nextCustomers);
+      setLedgerEntries((prev) => [...newEntries, ...prev]);
+    }
+
+    return { savedCount, skippedCashCount, newCustomers };
+  }
+
   return (
     <DemoStoreContext.Provider
       value={{
@@ -257,6 +322,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         completeSale,
         addCustomer,
         recordRepayment,
+        importLedgerDrafts,
       }}
     >
       {children}
