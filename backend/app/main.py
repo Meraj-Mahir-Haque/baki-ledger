@@ -1,27 +1,21 @@
-import uuid
 from typing import Annotated
 
-import jwt
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import (
-    create_access_token,
-    decode_access_token,
-    hash_password,
-    verify_password,
-)
-from app.db import get_db
+from app.core.security import create_access_token, hash_password, verify_password
+from app.deps import CurrentUser, DbSession
 from app.models import Shop, User
+from app.routers import customers, products, sales
 from app.schemas import LoginRequest, RegisterShopRequest, TokenResponse, UserOut
 
 app = FastAPI(
     title="Baki Ledger API",
-    version="0.1.0",
+    version="0.2.0",
     description="Multi-tenant inventory and append-only credit-ledger (Baki Khata) API.",
 )
 
@@ -32,9 +26,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
-DbSession = Annotated[Session, Depends(get_db)]
 
 
 def _to_user_out(user: User) -> UserOut:
@@ -57,31 +48,6 @@ def _authenticate(db: Session, email: str, password: str) -> User:
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return user
-
-
-def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)],
-    db: DbSession,
-) -> User:
-    credentials_error = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired token.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = decode_access_token(token)
-        user_id = uuid.UUID(str(payload.get("sub")))
-        shop_id = uuid.UUID(str(payload.get("shop_id")))
-    except (jwt.PyJWTError, ValueError, TypeError):
-        raise credentials_error
-
-    # Multi-tenant defense in depth: match BOTH user id and shop_id from JWT
-    user = db.scalar(
-        select(User).where(User.id == user_id, User.shop_id == shop_id)
-    )
-    if not user:
-        raise credentials_error
     return user
 
 
@@ -144,5 +110,10 @@ def login_swagger_form(
 
 
 @app.get("/api/v1/auth/me", response_model=UserOut, tags=["auth"])
-def read_me(current_user: Annotated[User, Depends(get_current_user)]):
+def read_me(current_user: CurrentUser):
     return _to_user_out(current_user)
+
+
+app.include_router(products.router)
+app.include_router(customers.router)
+app.include_router(sales.router)
