@@ -1,5 +1,5 @@
 "use client";
-
+import { DemoStoreProvider } from "@/lib/demo-store";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
