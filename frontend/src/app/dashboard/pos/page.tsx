@@ -20,9 +20,12 @@ export default function PosPage() {
   const [cart, setCart] = useState<SaleItemInput[]>([]);
   const [customerId, setCustomerId] = useState("");
   const [paidInput, setPaidInput] = useState("");
-  const [error, setError] = useState<{ status: number; message: string } | null>(
-    null
-  );
+  const [submitting, setSubmitting] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+  const [error, setError] = useState<{
+    status?: number;
+    message: string;
+  } | null>(null);
   const [receipt, setReceipt] = useState<{
     invoiceNo: string;
     dueAdded: number;
@@ -70,23 +73,42 @@ export default function PosPage() {
     setError(null);
   }
 
-  function handleCheckout() {
-    const res = completeSale({
-      items: cart,
-      customerId: customerId || undefined,
-      paidAmount,
-    });
-
-    if (!res.ok) {
-      setReceipt(null);
-      setError({ status: res.status, message: res.message });
-      return;
+  async function handleSimulateConcurrentSale() {
+    if (cart.length === 0) return;
+    setSimulating(true);
+    try {
+      const res = await simulateConcurrentSale(cart[0].product_id);
+      if (!res.ok) {
+        setReceipt(null);
+        setError({ message: res.message });
+      }
+    } finally {
+      setSimulating(false);
     }
+  }
 
-    setError(null);
-    setReceipt({ invoiceNo: res.invoiceNo, dueAdded: res.dueAdded });
-    setCart([]);
-    setPaidInput("");
+  async function handleCheckout() {
+    setSubmitting(true);
+    try {
+      const res = await completeSale({
+        items: cart,
+        customerId: customerId || undefined,
+        paidAmount,
+      });
+
+      if (!res.ok) {
+        setReceipt(null);
+        setError({ status: res.status, message: res.message });
+        return;
+      }
+
+      setError(null);
+      setReceipt({ invoiceNo: res.invoiceNo, dueAdded: res.dueAdded });
+      setCart([]);
+      setPaidInput("");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -145,11 +167,13 @@ export default function PosPage() {
             </h2>
             {cart.length > 0 && (
               <button
-                onClick={() => simulateConcurrentSale(cart[0].product_id)}
-                className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100"
+                type="button"
+                onClick={() => void handleSimulateConcurrentSale()}
+                disabled={simulating || submitting}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
               >
                 <Zap className="h-3 w-3" />
-                Simulate Other Counter
+                {simulating ? "Simulating..." : "Simulate Other Counter"}
               </button>
             )}
           </div>
@@ -159,32 +183,9 @@ export default function PosPage() {
               <div className="flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">HTTP {error.status}</p>
-                  <p>{error.message}</p>
-                </div>
-              </div>
-              {error.status === 409 && (
-                <button
-                  onClick={syncCartVersions}
-                  className="inline-flex items-center gap-1 rounded bg-rose-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-800"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  Sync Cart Versions
-                </button>
-              )}
-            </div>
-          )}
-
-          {receipt && (
-            <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold">
-                  Sale recorded ({receipt.invoiceNo})
-                </p>
-                <p>
-                  {receipt.dueAdded > 0
-                    ? `${formatBDT(receipt.dueAdded)} added to customer Baki Khata.`
+                  <p className="font-semibold">
+                    {error.status !== undefined
+                      ? `HTTP ${error.status}` : "Request failed"} </p> <p>{error.message}</p> </div> </div> {error.status === 409 && ( <button type="button" onClick={syncCartVersions} className="inline-flex items-center gap-1 rounded bg-rose-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-800" > <RefreshCw className="h-3 w-3" /> Sync Cart Versions </button> )} </div> )}  {receipt && ( <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900"> <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" /> <div> <p className="font-semibold"> Sale recorded ({receipt.invoiceNo}) </p> <p> {receipt.dueAdded > 0 ? `${formatBDT(receipt.dueAdded)} added to customer Baki Khata.`
                     : "Paid in full (cash)."}
                 </p>
               </div>
@@ -223,6 +224,7 @@ export default function PosPage() {
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => removeFromCart(item.product_id)}
                       aria-label={`Remove ${product.name}`}
                       className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
@@ -309,11 +311,12 @@ export default function PosPage() {
             </div>
 
             <button
-              onClick={handleCheckout}
-              disabled={cart.length === 0}
+              type="button"
+              onClick={() => void handleCheckout()}
+              disabled={cart.length === 0 || submitting || simulating}
               className="w-full rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
             >
-              Complete Sale
+              {submitting ? "Completing Sale..." : "Complete Sale"}
             </button>
           </div>
         </section>
