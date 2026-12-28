@@ -1,15 +1,19 @@
 "use client";
-import { DemoStoreProvider } from "@/lib/demo-store";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  AlertCircle,
   BookOpen,
   LayoutDashboard,
+  Loader2,
+  LogOut,
   Package,
   ShoppingCart,
   Sparkles,
   Store,
 } from "lucide-react";
+import { DemoStoreProvider, useDemoStore } from "@/lib/demo-store";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -19,12 +23,15 @@ const NAV_ITEMS = [
   { href: "/dashboard/ai-import", label: "AI Scan", icon: Sparkles },
 ];
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { currentUser, isLoading, apiError, useMocks, logout } = useDemoStore();
+
+  const subtitle = useMocks
+    ? "Demo Store · Mock Mode"
+    : currentUser
+      ? `${currentUser.shop_name} · Live API`
+      : "Live API";
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -34,9 +41,9 @@ export default function DashboardLayout({
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
             <Store className="h-5 w-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-bold leading-tight">Baki Ledger</p>
-            <p className="text-xs text-slate-500">Demo Store · Mock Mode</p>
+            <p className="truncate text-xs text-slate-500">{subtitle}</p>
           </div>
         </div>
 
@@ -62,6 +69,24 @@ export default function DashboardLayout({
             );
           })}
         </nav>
+
+        {!useMocks && (
+          <div className="border-t border-slate-200 p-3">
+            {currentUser && (
+              <p className="mb-2 truncate px-3 text-xs text-slate-500">
+                {currentUser.full_name} ({currentUser.role})
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={logout}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign Out
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Mobile Header */}
@@ -70,14 +95,46 @@ export default function DashboardLayout({
           <Store className="h-5 w-5 text-emerald-600" />
           <span className="text-sm font-bold">Baki Ledger</span>
         </div>
-        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-          Mock Mode
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              useMocks
+                ? "bg-amber-100 text-amber-800"
+                : "bg-emerald-100 text-emerald-800"
+            }`}
+          >
+            {useMocks ? "Mock Mode" : "Live API"}
+          </span>
+          {!useMocks && (
+            <button
+              type="button"
+              onClick={logout}
+              aria-label="Sign out"
+              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </header>
 
       {/* Main Content */}
       <main className="pb-20 md:pb-8 md:pl-60">
-        <div className="mx-auto max-w-6xl p-4 md:p-8">{children}</div>
+        <div className="mx-auto max-w-6xl space-y-4 p-4 md:p-8">
+          {apiError && (
+            <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{apiError}</span>
+            </div>
+          )}
+          {isLoading && (
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Syncing with backend API...
+            </div>
+          )}
+          {children}
+        </div>
       </main>
 
       {/* Mobile Bottom Nav */}
@@ -102,5 +159,17 @@ export default function DashboardLayout({
         })}
       </nav>
     </div>
+  );
+}
+
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <DemoStoreProvider>
+      <DashboardShell>{children}</DashboardShell>
+    </DemoStoreProvider>
   );
 }

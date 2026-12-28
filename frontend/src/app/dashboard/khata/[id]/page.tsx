@@ -13,6 +13,7 @@ export default function CustomerLedgerPage() {
 
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -47,27 +48,33 @@ export default function CustomerLedgerPage() {
     (sum, e) => sum + (e.entry_type === "REPAYMENT" ? -e.amount : e.amount),
     0
   );
-  const openingBalance = customer.current_due - ledgerNet;
+  const openingBalance = Math.round((customer.current_due - ledgerNet) * 100) / 100;
   const utilizationPct =
     customer.credit_limit > 0
       ? Math.min(100, Math.round((customer.current_due / customer.credit_limit) * 100))
       : 0;
 
-  function handleRepayment(e: React.FormEvent) {
+  async function handleRepayment(e: React.FormEvent) {
     e.preventDefault();
-    if (!customer) return;
-    const res = recordRepayment({
-      customerId: customer.id,
-      amount: Number(amount),
-      note,
-    });
-    if (!res.ok) {
-      setError(res.message);
-      return;
+    if (!customer || submitting) return;
+
+    setSubmitting(true);
+    try {
+      const res = await recordRepayment({
+        customerId: customer.id,
+        amount: Number(amount),
+        note,
+      });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setError(null);
+      setAmount("");
+      setNote("");
+    } finally {
+      setSubmitting(false);
     }
-    setError(null);
-    setAmount("");
-    setNote("");
   }
 
   async function handleCopyReminder() {
@@ -132,7 +139,8 @@ export default function CustomerLedgerPage() {
 
         {customer.current_due > 0 && (
           <button
-            onClick={handleCopyReminder}
+            type="button"
+            onClick={() => void handleCopyReminder()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             {copied ? (
@@ -153,7 +161,7 @@ export default function CustomerLedgerPage() {
       {/* Record Repayment Form */}
       {customer.current_due > 0 && (
         <form
-          onSubmit={handleRepayment}
+          onSubmit={(e) => void handleRepayment(e)}
           className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
         >
           <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -184,9 +192,10 @@ export default function CustomerLedgerPage() {
             />
             <button
               type="submit"
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+              disabled={submitting}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
-              Add Repayment Entry
+              {submitting ? "Saving..." : "Add Repayment Entry"}
             </button>
           </div>
         </form>

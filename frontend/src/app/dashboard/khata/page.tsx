@@ -15,10 +15,12 @@ export default function KhataPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [limit, setLimit] = useState("5000");
+  const [savingCustomer, setSavingCustomer] = useState(false);
 
   const [repayId, setRepayId] = useState<string | null>(null);
   const [repayAmount, setRepayAmount] = useState("");
   const [repayNote, setRepayNote] = useState("");
+  const [repayingId, setRepayingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const totalDue = customers.reduce((sum, c) => sum + c.current_due, 0);
@@ -34,38 +36,52 @@ export default function KhataPage() {
     })
     .sort((a, b) => b.current_due - a.current_due);
 
-  function handleAddCustomer(e: React.FormEvent) {
+  async function handleAddCustomer(e: React.FormEvent) {
     e.preventDefault();
-    const res = addCustomer({
-      name,
-      phone,
-      credit_limit: Number(limit) || 0,
-    });
-    if (!res.ok) {
-      setError(res.message);
-      return;
+    if (savingCustomer) return;
+
+    setSavingCustomer(true);
+    try {
+      const res = await addCustomer({
+        name,
+        phone,
+        credit_limit: Number(limit) || 0,
+      });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setError(null);
+      setName("");
+      setPhone("");
+      setLimit("5000");
+      setShowAddForm(false);
+    } finally {
+      setSavingCustomer(false);
     }
-    setError(null);
-    setName("");
-    setPhone("");
-    setLimit("5000");
-    setShowAddForm(false);
   }
 
-  function handleQuickRepay(customerId: string) {
-    const res = recordRepayment({
-      customerId,
-      amount: Number(repayAmount),
-      note: repayNote,
-    });
-    if (!res.ok) {
-      setError(res.message);
-      return;
+  async function handleQuickRepay(customerId: string) {
+    if (repayingId) return;
+
+    setRepayingId(customerId);
+    try {
+      const res = await recordRepayment({
+        customerId,
+        amount: Number(repayAmount),
+        note: repayNote,
+      });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setError(null);
+      setRepayId(null);
+      setRepayAmount("");
+      setRepayNote("");
+    } finally {
+      setRepayingId(null);
     }
-    setError(null);
-    setRepayId(null);
-    setRepayAmount("");
-    setRepayNote("");
   }
 
   return (
@@ -79,6 +95,7 @@ export default function KhataPage() {
           </p>
         </div>
         <button
+          type="button"
           onClick={() => setShowAddForm((v) => !v)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
         >
@@ -111,7 +128,7 @@ export default function KhataPage() {
 
       {showAddForm && (
         <form
-          onSubmit={handleAddCustomer}
+          onSubmit={(e) => void handleAddCustomer(e)}
           className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-3"
         >
           <input
@@ -138,9 +155,10 @@ export default function KhataPage() {
           />
           <button
             type="submit"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 sm:w-fit"
+            disabled={savingCustomer}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:w-fit"
           >
-            Save Customer
+            {savingCustomer ? "Saving..." : "Save Customer"}
           </button>
         </form>
       )}
@@ -157,6 +175,7 @@ export default function KhataPage() {
           />
         </div>
         <button
+          type="button"
           onClick={() => setDueOnly((v) => !v)}
           className={`rounded-lg border px-3 py-2 text-sm font-medium ${
             dueOnly
@@ -176,6 +195,7 @@ export default function KhataPage() {
               ? Math.min(100, Math.round((c.current_due / c.credit_limit) * 100))
               : 0;
           const isOpen = repayId === c.id;
+          const isRepaying = repayingId === c.id;
 
           return (
             <div
@@ -214,6 +234,7 @@ export default function KhataPage() {
 
                   {c.current_due > 0 && (
                     <button
+                      type="button"
                       onClick={() => {
                         setError(null);
                         setRepayId(isOpen ? null : c.id);
@@ -256,10 +277,12 @@ export default function KhataPage() {
                     className="min-w-[180px] flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                   />
                   <button
-                    onClick={() => handleQuickRepay(c.id)}
-                    className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    type="button"
+                    onClick={() => void handleQuickRepay(c.id)}
+                    disabled={isRepaying}
+                    className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
-                    Record Repayment
+                    {isRepaying ? "Saving..." : "Record Repayment"}
                   </button>
                 </div>
               )}
